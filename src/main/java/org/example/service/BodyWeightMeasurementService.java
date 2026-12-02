@@ -8,10 +8,12 @@ import org.example.validation.IdValidator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Сервис для работы с историей замеров веса тела пользователя.
+ */
 @Service
 @RequiredArgsConstructor
 public class BodyWeightMeasurementService {
@@ -23,15 +25,15 @@ public class BodyWeightMeasurementService {
      * база данных — несколько замеров в день разрешены.
      *
      * @param userId   идентификатор пользователя
-     * @param weightKg вес тела в килограммах
+     * @param weightGrams вес тела в граммах
      * @return созданный замер
      * @throws IllegalArgumentException если {@code userId} равен {@code null} либо не положителен,
-     *                                  или {@code weightKg} равен {@code null} либо не положителен
+     *                                  или {@code weightGrams} равен {@code null} либо не положителен
      */
     @Transactional
-    public BodyWeightMeasurement logWeight(Long userId, BigDecimal weightKg) {
+    public BodyWeightMeasurement logWeight(Long userId, Integer weightGrams) {
         idValidator.requirePositive(userId);
-        if (weightKg == null || weightKg.signum() <= 0) {
+        if (weightGrams == null || weightGrams <= 0) {
             throw new IllegalArgumentException("Weight must be positive");
         }
 
@@ -40,7 +42,7 @@ public class BodyWeightMeasurementService {
 
         BodyWeightMeasurement measurement = new BodyWeightMeasurement();
         measurement.setUser(owner);
-        measurement.setWeightKg(weightKg);
+        measurement.setWeightGrams(weightGrams);
 
         return repository.save(measurement);
     }

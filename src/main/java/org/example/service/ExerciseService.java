@@ -14,6 +14,10 @@ import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
 
+/**
+ * Сервис для работы с упражнениями: глобальными (доступны всем) и
+ * кастомными, принадлежащими конкретному пользователю.
+ */
 @Service
 @RequiredArgsConstructor
 public class ExerciseService {
@@ -109,13 +113,17 @@ public class ExerciseService {
      * @param userId   идентификатор пользователя-владельца
      * @param exercise новое упражнение (без выставленного {@code id})
      * @throws IllegalArgumentException если {@code userId} равен {@code null},
-     *                                  либо у {@code exercise} уже выставлен {@code id}
+     *                                  либо у {@code exercise} уже выставлен {@code id},
+     *                                  либо название равно {@code null} или пусто
      */
     @Transactional
     public void addExercise(Long userId, Exercise exercise) {
         idValidator.requirePositive(userId);
         if (exercise.getId() != null) {
             throw new IllegalArgumentException("Exercise ID must be null for a new exercise");
+        }
+        if (exercise.getName() == null || exercise.getName().isBlank()) {
+            throw new IllegalArgumentException("Name cannot be blank");
         }
         User owner = new User();
         owner.setId(userId);

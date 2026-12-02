@@ -29,5 +29,23 @@
              relativeToChangelogFile="true"/>
     <include file="changelogs/20260918_012_bodyweight_multiple_per_day.sql"
              relativeToChangelogFile="true"/>
+    <include file="changelogs/20260918_013_drop_workout_sessions_name.sql"
+             relativeToChangelogFile="true"/>
+    <include file="changelogs/20260919_014_create_training_plans.sql"
+             relativeToChangelogFile="true"/>
+    <include file="changelogs/20260919_015_create_plan_exercises.sql"
+             relativeToChangelogFile="true"/>
+    <include file="changelogs/20260919_016_goals_use_plan_exercise.sql"
+             relativeToChangelogFile="true"/>
+    <include file="changelogs/20260919_017_add_current_plan_to_users.sql"
+             relativeToChangelogFile="true"/>
+    <include file="changelogs/20261130_018_goal_active_state.sql"
+             relativeToChangelogFile="true"/>
+    <include file="changelogs/20260921_019_unique_open_session_per_user.sql"
+             relativeToChangelogFile="true"/>
+    <include file="changelogs/20260927_022_weight_in_grams.sql"
+             relativeToChangelogFile="true"/>
+    <include file="changelogs/20261130_023_create_recommendations.sql"
+             relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

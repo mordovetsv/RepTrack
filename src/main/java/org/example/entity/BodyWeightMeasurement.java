@@ -10,7 +10,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 /**
@@ -32,9 +31,9 @@ public class BodyWeightMeasurement {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    /** Вес тела в килограммах. */
-    @Column(name = "weight_kg", nullable = false, precision = 5, scale = 2)
-    private BigDecimal weightKg;
+    /** Вес тела в граммах. */
+    @Column(name = "weight_grams", nullable = false)
+    private Integer weightGrams;
 
     /** Момент замера — проставляется базой данных, несколько замеров в день разрешены. */
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
@@ -69,17 +68,17 @@ public class BodyWeightMeasurement {
     }
 
     /**
-     * @return вес тела в килограммах
+     * @return вес тела в граммах
      */
-    public BigDecimal getWeightKg() {
-        return weightKg;
+    public Integer getWeightGrams() {
+        return weightGrams;
     }
 
     /**
-     * @param weightKg вес тела в килограммах
+     * @param weightGrams вес тела в граммах
      */
-    public void setWeightKg(BigDecimal weightKg) {
-        this.weightKg = weightKg;
+    public void setWeightGrams(Integer weightGrams) {
+        this.weightGrams = weightGrams;
     }
 
     /**

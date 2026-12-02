@@ -45,13 +45,38 @@ public class WorkoutSet {
     @Column(name = "reps_done", nullable = false)
     private Integer repsDone;
 
-    /** Фактический рабочий вес в килограммах — может отличаться от цели. */
-    @Column(name = "weight_kg", nullable = false, precision = 5, scale = 2)
-    private BigDecimal weightKg;
+    /** Фактический рабочий вес в граммах — копируется из цели при логировании. */
+    @Column(name = "weight_grams", nullable = false)
+    private Integer weightGrams;
 
     /** Дата и время создания записи — проставляется базой данных. */
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private OffsetDateTime createdAt;
+
+    /** Только для Hibernate. */
+    protected WorkoutSet() {
+    }
+
+    /**
+     * Из всего подхода меняться потом может только количество повторений
+     * (исправление ошибки ввода, см. {@code WorkoutSetService.updateSet}).
+     * Остальное фиксируется в момент логирования: номер подхода считает сервис,
+     * вес копируется из цели.
+     *
+     * @param session     тренировка, в рамках которой выполнен подход
+     * @param goal        цель, к которой относится подход
+     * @param setNumber   порядковый номер подхода
+     * @param repsDone    фактическое количество выполненных повторений
+     * @param weightGrams фактический рабочий вес в граммах
+     */
+    public WorkoutSet(WorkoutSession session, Goal goal,
+                       Integer setNumber, Integer repsDone, Integer weightGrams) {
+        this.session = session;
+        this.goal = goal;
+        this.setNumber = setNumber;
+        this.repsDone = repsDone;
+        this.weightGrams = weightGrams;
+    }
 
     /**
      * @return первичный ключ подхода
@@ -75,13 +100,6 @@ public class WorkoutSet {
     }
 
     /**
-     * @param session тренировка, в рамках которой выполнен подход
-     */
-    public void setSession(WorkoutSession session) {
-        this.session = session;
-    }
-
-    /**
      * @return цель, к которой относится подход
      */
     public Goal getGoal() {
@@ -89,24 +107,10 @@ public class WorkoutSet {
     }
 
     /**
-     * @param goal цель, к которой относится подход
-     */
-    public void setGoal(Goal goal) {
-        this.goal = goal;
-    }
-
-    /**
      * @return порядковый номер подхода
      */
     public Integer getSetNumber() {
         return setNumber;
-    }
-
-    /**
-     * @param setNumber порядковый номер подхода
-     */
-    public void setSetNumber(Integer setNumber) {
-        this.setNumber = setNumber;
     }
 
     /**
@@ -124,18 +128,12 @@ public class WorkoutSet {
     }
 
     /**
-     * @return фактический рабочий вес в килограммах
+     * @return фактический рабочий вес в граммах
      */
-    public BigDecimal getWeightKg() {
-        return weightKg;
+    public Integer getWeightGrams() {
+        return weightGrams;
     }
 
-    /**
-     * @param weightKg фактический рабочий вес в килограммах
-     */
-    public void setWeightKg(BigDecimal weightKg) {
-        this.weightKg = weightKg;
-    }
 
     /**
      * @return дата и время создания записи

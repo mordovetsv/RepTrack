@@ -9,17 +9,16 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import org.example.entity.enums.DayOfWeek;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 /**
- * Цель пользователя по конкретному упражнению — живёт, пока не будет
- * достигнута, и не привязана к конкретной тренировке напрямую. Связь
- * с {@link WorkoutSession} устанавливается через общий {@link DayOfWeek}:
- * цели дня сплита предлагаются пользователю, когда он начинает тренировку
- * на этот же день.
+ * Цель пользователя по конкретному упражнению внутри тренировочного плана —
+ * живёт, пока не будет достигнута, и не привязана к конкретной тренировке
+ * напрямую. Связь с {@link WorkoutSession} устанавливается через день недели
+ * из {@link PlanExercise}: цели дня сплита предлагаются пользователю, когда
+ * он начинает тренировку на этот же день.
  */
 @Entity
 @Table(name = "goals")
@@ -35,14 +34,10 @@ public class Goal {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    /** Упражнение, по которому поставлена цель. */
+    /** Упражнение внутри плана, по которому поставлена цель. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "exercise_id", nullable = false)
-    private Exercise exercise;
-
-    /** День недельного сплита, к которому относится цель. */
-    @Column(name = "day_of_week_id", nullable = false)
-    private DayOfWeek dayOfWeek;
+    @JoinColumn(name = "plan_exercise_id", nullable = false)
+    private PlanExercise planExercise;
 
     /** Целевое количество подходов. */
     @Column(name = "target_sets", nullable = false)
@@ -52,21 +47,69 @@ public class Goal {
     @Column(name = "target_reps", nullable = false)
     private Integer targetReps;
 
-    /** Целевой рабочий вес в килограммах. */
-    @Column(name = "weight_kg", nullable = false, precision = 5, scale = 2)
-    private BigDecimal weightKg;
+    /** Целевой рабочий вес в граммах; {@code 0} для упражнений с собственным весом. */
+    @Column(name = "weight_grams", nullable = false)
+    private Integer weightGrams;
 
-    /** Признак того, что цель ещё не достигнута и актуальна. */
+    /** Признак активной (текущей) цели; только одна активная цель на упражнение плана. */
     @Column(name = "is_active", nullable = false)
-    private boolean active = true;
+    private boolean active;
 
-    /** Дата и время, когда цель была достигнута впервые; {@code null}, если ещё не достигнута. */
+    /** Дата и время, когда цель была действительно выполнена; {@code null}, если ещё не выполнена. */
     @Column(name = "achieved_at")
     private OffsetDateTime achievedAt;
 
     /** Дата и время создания записи — проставляется базой данных. */
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private OffsetDateTime createdAt;
+
+    /** Только для Hibernate. */
+    protected Goal() {
+    }
+
+    /**
+     * Цель неизменяема: все целевые значения задаются один раз здесь и позже не
+     * меняются. Изменение цели снаружи — это закрытие текущей и создание новой,
+     * см. {@code GoalService.updateGoal}.
+     *
+     * @param user         пользователь-владелец
+     * @param planExercise упражнение внутри плана
+     * @param targetSets   целевое количество подходов
+     * @param targetReps   целевое количество повторений в подходе
+     * @param weightGrams  целевой рабочий вес в граммах
+     */
+    public Goal(User user, PlanExercise planExercise,
+                 Integer targetSets, Integer targetReps, Integer weightGrams) {
+        this.user = user;
+        this.planExercise = planExercise;
+        this.targetSets = targetSets;
+        this.targetReps = targetReps;
+        this.weightGrams = weightGrams;
+        this.active = true;
+    }
+
+    /**
+     * Закрывает цель, фиксируя момент достижения. Дата ставится самой сущностью,
+     * снаружи произвольную подсунуть нельзя.
+     */
+    public void markAchieved() {
+        this.achievedAt = OffsetDateTime.now();
+    }
+
+    /**
+     * @return {@code true}, если цель активна (является текущей)
+     */
+    public boolean isActive() {
+        return active;
+    }
+
+    /**
+     * Деактивирует цель: она перестаёт быть текущей (например, при создании
+     * новой цели через замену). Обратной операции нет — цели неизменяемы.
+     */
+    public void deactivate() {
+        this.active = false;
+    }
 
     /**
      * @return первичный ключ цели
@@ -90,38 +133,10 @@ public class Goal {
     }
 
     /**
-     * @param user пользователь, которому принадлежит цель
+     * @return упражнение внутри плана, по которому поставлена цель
      */
-    public void setUser(User user) {
-        this.user = user;
-    }
-
-    /**
-     * @return упражнение, по которому поставлена цель
-     */
-    public Exercise getExercise() {
-        return exercise;
-    }
-
-    /**
-     * @param exercise упражнение, по которому поставлена цель
-     */
-    public void setExercise(Exercise exercise) {
-        this.exercise = exercise;
-    }
-
-    /**
-     * @return день недельного сплита, к которому относится цель
-     */
-    public DayOfWeek getDayOfWeek() {
-        return dayOfWeek;
-    }
-
-    /**
-     * @param dayOfWeek день недельного сплита, к которому относится цель
-     */
-    public void setDayOfWeek(DayOfWeek dayOfWeek) {
-        this.dayOfWeek = dayOfWeek;
+    public PlanExercise getPlanExercise() {
+        return planExercise;
     }
 
     /**
@@ -132,13 +147,6 @@ public class Goal {
     }
 
     /**
-     * @param targetSets целевое количество подходов
-     */
-    public void setTargetSets(Integer targetSets) {
-        this.targetSets = targetSets;
-    }
-
-    /**
      * @return целевое количество повторений в подходе
      */
     public Integer getTargetReps() {
@@ -146,38 +154,10 @@ public class Goal {
     }
 
     /**
-     * @param targetReps целевое количество повторений в подходе
+     * @return целевой рабочий вес в граммах
      */
-    public void setTargetReps(Integer targetReps) {
-        this.targetReps = targetReps;
-    }
-
-    /**
-     * @return целевой рабочий вес в килограммах
-     */
-    public BigDecimal getWeightKg() {
-        return weightKg;
-    }
-
-    /**
-     * @param weightKg целевой рабочий вес в килограммах
-     */
-    public void setWeightKg(BigDecimal weightKg) {
-        this.weightKg = weightKg;
-    }
-
-    /**
-     * @return {@code true}, если цель ещё не достигнута и актуальна
-     */
-    public boolean isActive() {
-        return active;
-    }
-
-    /**
-     * @param active признак актуальности цели
-     */
-    public void setActive(boolean active) {
-        this.active = active;
+    public Integer getWeightGrams() {
+        return weightGrams;
     }
 
     /**
@@ -185,13 +165,6 @@ public class Goal {
      */
     public OffsetDateTime getAchievedAt() {
         return achievedAt;
-    }
-
-    /**
-     * @param achievedAt дата и время, когда цель была достигнута впервые
-     */
-    public void setAchievedAt(OffsetDateTime achievedAt) {
-        this.achievedAt = achievedAt;
     }
 
     /**

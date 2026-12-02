@@ -2,7 +2,10 @@ package org.example.repository;
 
 import org.example.entity.WorkoutSession;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -38,4 +41,19 @@ public interface WorkoutSessionRepository extends JpaRepository<WorkoutSession, 
      * @return список тренировок пользователя
      */
     List<WorkoutSession> findByUser_IdOrderByStartedAtDesc(Long userId);
+
+    /**
+     * Находит незавершённые тренировки, зависшие без активности: с момента
+     * последнего залогированного подхода (либо с начала тренировки, если
+     * подходов не было вообще) прошло больше, чем до {@code cutoff}.
+     *
+     * @param cutoff момент, раньше которого последняя активность считается устаревшей
+     * @return список зависших незавершённых тренировок
+     */
+    @Query("""
+            SELECT ws FROM WorkoutSession ws
+            WHERE ws.finishedAt IS NULL
+            AND COALESCE((SELECT MAX(s.createdAt) FROM WorkoutSet s WHERE s.session = ws), ws.startedAt) < :cutoff
+            """)
+    List<WorkoutSession> findStaleOpenSessions(@Param("cutoff") OffsetDateTime cutoff);
 }

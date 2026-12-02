@@ -2,9 +2,12 @@ package org.example.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.NoArgsConstructor;
 import org.example.entity.enums.Gender;
@@ -44,6 +47,11 @@ public class User {
     /** Часовой пояс пользователя, по умолчанию Europe/Moscow. */
     @Column(name = "timezone", nullable = false, length = 50)
     private String timezone = "Europe/Moscow";
+
+    /** План, по которому пользователь тренируется сейчас; {@code null}, если план ещё не выбран. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "current_plan_id")
+    private TrainingPlan currentPlan;
 
     /** Дата и время создания записи — проставляется базой данных. */
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
@@ -137,6 +145,20 @@ public class User {
      */
     public void setTimezone(String timezone) {
         this.timezone = timezone;
+    }
+
+    /**
+     * @return план, по которому пользователь тренируется сейчас, либо {@code null}
+     */
+    public TrainingPlan getCurrentPlan() {
+        return currentPlan;
+    }
+
+    /**
+     * @param currentPlan план, по которому пользователь тренируется сейчас
+     */
+    public void setCurrentPlan(TrainingPlan currentPlan) {
+        this.currentPlan = currentPlan;
     }
 
     /**

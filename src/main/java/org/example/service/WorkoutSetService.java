@@ -12,6 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Сервис для логирования и правки подходов в рамках тренировки.
+ */
 @Service
 @RequiredArgsConstructor
 public class WorkoutSetService {
@@ -24,7 +27,7 @@ public class WorkoutSetService {
      * Логирует новый подход по цели в рамках тренировки. Номер подхода
      * вычисляется сервисом автоматически, вес берётся из цели — вызывающий
      * код передаёт только фактическое количество повторений. Нельзя логировать
-     * подход в уже завершённую тренировку, по неактивной цели, а также нельзя
+     * подход в уже завершённую тренировку, по уже достигнутой цели, а также нельзя
      * начать новую цель, пока в этой тренировке есть другая цель, начатая, но
      * не закрытая до целевого количества подходов.
      *
@@ -37,8 +40,10 @@ public class WorkoutSetService {
      *                                  {@code null} либо не положительны, если {@code repsDone} равен
      *                                  {@code null} либо отрицателен, либо тренировка/цель не найдены
      *                                  или не принадлежат пользователю
-     * @throws IllegalStateException    если тренировка уже завершена, цель неактивна, по цели уже
-     *                                  залогировано целевое количество подходов, либо в этой
+     * @throws IllegalStateException    если тренировка уже завершена, цель не активна, упражнение
+     *                                  цели относится к другому дню сплита, чем сама тренировка, это
+     *                                  упражнение в тренировке уже выполнено по другой цели, по цели
+     *                                  уже залогировано целевое количество подходов, либо в этой
      *                                  тренировке есть другая незакрытая цель
      */
     @Transactional
@@ -56,6 +61,10 @@ public class WorkoutSetService {
         if (!goal.isActive()) {
             throw new IllegalStateException("Goal is not active");
         }
+        if (goal.getPlanExercise().getDayOfWeek() != session.getDayOfWeek()) {
+            throw new IllegalStateException("Goal's exercise does not belong to this session's day");
+        }
+        requireExerciseNotCompletedInSession(sessionId, goal);
 
         if (!repository.findInProgressGoalIds(sessionId, goalId).isEmpty()) {
             throw new IllegalStateException("Finish the goal already in progress before starting another one");
@@ -66,12 +75,7 @@ public class WorkoutSetService {
             throw new IllegalStateException("Target number of sets for this goal is already logged");
         }
 
-        WorkoutSet set = new WorkoutSet();
-        set.setSession(session);
-        set.setGoal(goal);
-        set.setSetNumber(nextSetNumber);
-        set.setRepsDone(repsDone);
-        set.setWeightKg(goal.getWeightKg());
+        WorkoutSet set = new WorkoutSet(session, goal, nextSetNumber, repsDone, goal.getWeightGrams());
 
         return repository.save(set);
     }
@@ -90,7 +94,8 @@ public class WorkoutSetService {
      *                                  {@code null} либо не положительны, если {@code repsDone} равен
      *                                  {@code null} либо отрицателен, либо подход не найден или не
      *                                  принадлежит этой тренировке/пользователю
-     * @throws IllegalStateException    если по этой же цели уже залогирован следующий подход
+     * @throws IllegalStateException    если тренировка уже завершена, либо по этой же цели уже
+     *                                  залогирован следующий подход
      */
     @Transactional
     public WorkoutSet updateSet(Long userId, Long sessionId, Long setId, Integer repsDone) {
@@ -106,6 +111,9 @@ public class WorkoutSetService {
             throw new IllegalArgumentException("Workout set not found");
         }
         WorkoutSet set = found.get();
+        if (set.getSession().getFinishedAt() != null) {
+            throw new IllegalStateException("Cannot edit a set of a finished workout session");
+        }
 
         boolean hasLaterSet = repository.existsBySession_IdAndGoal_IdAndSetNumberGreaterThan(
                 sessionId, set.getGoal().getId(), set.getSetNumber());
@@ -129,7 +137,9 @@ public class WorkoutSetService {
      * @throws IllegalArgumentException если {@code userId}/{@code sessionId}/{@code goalId} равны
      *                                  {@code null} либо не положительны, либо тренировка/цель не
      *                                  найдены или не принадлежат пользователю
-     * @throws IllegalStateException    если тренировка уже завершена
+     * @throws IllegalStateException    если тренировка уже завершена, цель не активна, упражнение
+     *                                  цели относится к другому дню сплита, чем сама тренировка, либо
+     *                                  это упражнение в тренировке уже выполнено по другой цели
      */
     @Transactional
     public void completeGoalInSession(Long userId, Long sessionId, Long goalId) {
@@ -138,16 +148,17 @@ public class WorkoutSetService {
             throw new IllegalStateException("Workout session is already finished");
         }
         Goal goal = goalService.getOwnedByUserAndId(userId, goalId);
+        if (!goal.isActive()) {
+            throw new IllegalStateException("Goal is not active");
+        }
+        if (goal.getPlanExercise().getDayOfWeek() != session.getDayOfWeek()) {
+            throw new IllegalStateException("Goal's exercise does not belong to this session's day");
+        }
+        requireExerciseNotCompletedInSession(sessionId, goal);
 
         int alreadyLogged = repository.findMaxSetNumber(sessionId, goalId);
         for (int setNumber = alreadyLogged + 1; setNumber <= goal.getTargetSets(); setNumber++) {
-            WorkoutSet set = new WorkoutSet();
-            set.setSession(session);
-            set.setGoal(goal);
-            set.setSetNumber(setNumber);
-            set.setRepsDone(0);
-            set.setWeightKg(goal.getWeightKg());
-            repository.save(set);
+            repository.save(new WorkoutSet(session, goal, setNumber, 0, goal.getWeightGrams()));
         }
     }
 
@@ -165,5 +176,120 @@ public class WorkoutSetService {
     public List<WorkoutSet> getSetsForSession(Long userId, Long sessionId) {
         sessionService.getOwnedByUserAndId(userId, sessionId);
         return repository.findBySession_IdOrderBySetNumber(sessionId);
+    }
+
+    /**
+     * Возвращает подходы тренировки по конкретной цели, по порядку номера —
+     * "факт" для табличного экрана одного упражнения (в паре с целью как
+     * "планом").
+     *
+     * @param userId    идентификатор пользователя-владельца тренировки
+     * @param sessionId идентификатор тренировки
+     * @param goalId    идентификатор цели
+     * @return список подходов тренировки по этой цели
+     * @throws IllegalArgumentException если {@code userId}/{@code sessionId}/{@code goalId} равны
+     *                                  {@code null} либо не положительны, либо тренировка не найдена
+     *                                  или не принадлежит пользователю
+     */
+    @Transactional(readOnly = true)
+    public List<WorkoutSet> getSetsForGoalInSession(Long userId, Long sessionId, Long goalId) {
+        sessionService.getOwnedByUserAndId(userId, sessionId);
+        idValidator.requirePositive(goalId);
+        return repository.findBySession_IdAndGoal_IdOrderBySetNumber(sessionId, goalId);
+    }
+
+    /**
+     * Возвращает все подходы по цели в хронологическом порядке (по возрастанию
+     * времени создания). Перед выборкой проверяется, что цель принадлежит
+     * пользователю.
+     *
+     * @param userId идентификатор пользователя-владельца
+     * @param goalId идентификатор цели
+     * @return список подходов по цели в хронологическом порядке
+     * @throws IllegalArgumentException если {@code userId} или {@code goalId} равен {@code null}
+     *                                  либо не положителен, либо цель не найдена или не принадлежит
+     *                                  пользователю
+     */
+    @Transactional(readOnly = true)
+    public List<WorkoutSet> getSetsForGoal(Long userId, Long goalId) {
+        goalService.getOwnedByUserAndId(userId, goalId);
+        return repository.findByGoal_IdOrderByCreatedAtAsc(goalId);
+    }
+
+    /**
+     * Возвращает цель, которая действует по упражнению плана в рамках данной
+     * тренировки, — то есть то, что показывать как "план" на экране упражнения.
+     * Если упражнение в этой тренировке уже выполнено по какой-то цели (в том
+     * числе уже закрытой, потому что её успели продвинуть), возвращается она:
+     * обновлённая цель начинает действовать только со следующей тренировки.
+     * Иначе — текущая цель по упражнению.
+     *
+     * @param userId         идентификатор пользователя-владельца тренировки
+     * @param sessionId      идентификатор тренировки
+     * @param planExerciseId идентификатор упражнения плана
+     * @return действующая в этой тренировке цель, либо {@link Optional#empty()}, если целей по
+     *         этому упражнению у пользователя ещё не было
+     * @throws IllegalArgumentException если {@code userId}/{@code sessionId}/{@code planExerciseId}
+     *                                  равны {@code null} либо не положительны, либо тренировка не
+     *                                  найдена или не принадлежит пользователю
+     */
+    @Transactional(readOnly = true)
+    public Optional<Goal> getGoalForSession(Long userId, Long sessionId, Long planExerciseId) {
+        sessionService.getOwnedByUserAndId(userId, sessionId);
+        idValidator.requirePositive(planExerciseId);
+        List<Long> completed = repository.findCompletedGoalIdsInSession(sessionId, planExerciseId);
+        if (!completed.isEmpty()) {
+            return Optional.of(goalService.getOwnedByUserAndId(userId, completed.get(0)));
+        }
+        return goalService.getCurrentGoalForPlanExercise(userId, planExerciseId);
+    }
+
+    /**
+     * Запрещает логировать подходы по цели, если это же упражнение в данной
+     * тренировке уже выполнено по другой цели, — обновлённая цель действует
+     * только со следующей тренировки.
+     */
+    private void requireExerciseNotCompletedInSession(Long sessionId, Goal goal) {
+        List<Long> completed = repository.findCompletedGoalIdsInSession(
+                sessionId, goal.getPlanExercise().getId());
+        if (completed.stream().anyMatch(id -> !id.equals(goal.getId()))) {
+            throw new IllegalStateException(
+                    "Exercise is already completed in this session; the updated goal applies from the next one");
+        }
+    }
+
+    /**
+     * Проверяет, выполнен ли план по цели в последней попытке (тренировке,
+     * где по этой цели вообще логировались подходы) — залогировано ровно
+     * {@code targetSets} подходов, и в каждом {@code repsDone >= targetReps}.
+     * Вес отдельно не проверяется: он всегда копируется из цели в момент
+     * логирования ({@link #addSet}), поэтому гарантированно верен. Это чисто
+     * информационная проверка — используется, например, чтобы решить,
+     * показывать ли пользователю предложение продвинуть цель (см.
+     * {@link GoalService#updateGoal}); сама она ничего не меняет.
+     *
+     * @param userId идентификатор пользователя-владельца
+     * @param goalId идентификатор цели
+     * @return {@code true}, если план по цели выполнен в последней попытке
+     * @throws IllegalArgumentException если {@code userId} или {@code goalId} равен {@code null}
+     *                                  либо не положителен, либо цель не найдена или не принадлежит
+     *                                  пользователю
+     */
+    @Transactional(readOnly = true)
+    public boolean isGoalAchieved(Long userId, Long goalId) {
+        Goal goal = goalService.getOwnedByUserAndId(userId, goalId);
+
+        Optional<WorkoutSet> lastSet = repository.findFirstByGoal_IdOrderByCreatedAtDesc(goalId);
+        if (lastSet.isEmpty()) {
+            return false;
+        }
+        Long lastSessionId = lastSet.get().getSession().getId();
+
+        int logged = repository.findMaxSetNumber(lastSessionId, goalId);
+        if (logged < goal.getTargetSets()) {
+            return false;
+        }
+        long meetingTarget = repository.countMeetingTarget(lastSessionId, goalId, goal.getTargetReps());
+        return meetingTarget >= goal.getTargetSets();
     }
 }

@@ -2,6 +2,9 @@ spring:
   application:
     name: RepTrack
 
+  main:
+    web-application-type: none
+
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:reptrack}
     username: ${DB_USER}
@@ -18,3 +21,13 @@ spring:
     properties:
       hibernate:
         format_sql: true
+
+assistant:
+  deepseek:
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    api-key: ${DEEPSEEK_API_KEY:}
+    model: ${DEEPSEEK_MODEL:deepseek-chat}
+    connect-timeout: 5s
+    read-timeout: 60s
+    temperature: 0.2
+    max-tokens: 400

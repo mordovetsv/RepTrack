@@ -39,10 +39,6 @@ public class WorkoutSession {
     @Column(name = "day_of_week_id", nullable = false)
     private DayOfWeek dayOfWeek;
 
-    /** Опциональное название тренировки, например «Грудь и трицепс». */
-    @Column(name = "name", length = 100)
-    private String name;
-
     /** Фактическое время начала тренировки — проставляется базой данных. */
     @Column(name = "started_at", nullable = false, insertable = false, updatable = false)
     private OffsetDateTime startedAt;
@@ -95,20 +91,6 @@ public class WorkoutSession {
      */
     public void setDayOfWeek(DayOfWeek dayOfWeek) {
         this.dayOfWeek = dayOfWeek;
-    }
-
-    /**
-     * @return название тренировки
-     */
-    public String getName() {
-        return name;
-    }
-
-    /**
-     * @param name название тренировки
-     */
-    public void setName(String name) {
-        this.name = name;
     }
 
     /**
